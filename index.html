@@ -7,8 +7,47 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:," />
-    <title>Free Online Car Game</title>
+    <meta name="theme-color" content="#1a1d21" />
+    <title>Highway Rush — Free Car Racing Game in Your Browser</title>
+    <meta name="description" content="Highway Rush is a free browser car game: weave through highway traffic, grab coins and chain near-miss combos. No download — play on desktop or phone." />
+    <link rel="canonical" href="https://darkphoenix1604.github.io/carGame/" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a1d21'/%3E%3Crect x='20' y='8' width='24' height='48' rx='7' fill='%23ff6a00'/%3E%3Crect x='30' y='11' width='4' height='42' fill='%23fff' opacity='.85'/%3E%3Crect x='23' y='24' width='18' height='8' rx='3' fill='%2317222b'/%3E%3Crect x='24' y='40' width='16' height='6' rx='3' fill='%2317222b'/%3E%3C/svg%3E" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+
+    <!-- Link previews (Open Graph: WhatsApp, Discord, Slack, Facebook, LinkedIn...) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Highway Rush" />
+    <meta property="og:title" content="Highway Rush — Free Car Racing Game" />
+    <meta property="og:description" content="Highway Rush is a free browser car game: weave through highway traffic, grab coins and chain near-miss combos. No download — play on desktop or phone." />
+    <meta property="og:url" content="https://darkphoenix1604.github.io/carGame/" />
+    <meta property="og:image" content="https://darkphoenix1604.github.io/carGame/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Highway Rush: an orange sports car weaving through highway traffic" />
+    <!-- X / Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Highway Rush — Free Car Racing Game" />
+    <meta name="twitter:description" content="Highway Rush is a free browser car game: weave through highway traffic, grab coins and chain near-miss combos. No download — play on desktop or phone." />
+    <meta name="twitter:image" content="https://darkphoenix1604.github.io/carGame/og-image.png" />
+
+    <!-- Structured data so search engines know this page is a game -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Highway Rush",
+        "url": "https://darkphoenix1604.github.io/carGame/",
+        "description": "Highway Rush is a free browser car game: weave through highway traffic, grab coins and chain near-miss combos. No download — play on desktop or phone.",
+        "image": "https://darkphoenix1604.github.io/carGame/og-image.png",
+        "genre": ["Racing", "Arcade"],
+        "gamePlatform": ["Web browser", "Desktop", "Mobile"],
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "playMode": "SinglePlayer",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -73,6 +112,7 @@
 
       /* Game shell */
       .game-shell {
+        container-type: inline-size; /* lets .stage size itself from the shell's width */
         background: var(--road);
         border-radius: 20px;
         overflow: hidden;
@@ -136,15 +176,11 @@
         background: #101214;
         border-radius: 14px;
         overflow: hidden;
-        aspect-ratio: 16/10;
-        max-height: 62vh;
-      }
-      @media (max-width: 640px) {
-        .stage {
-          aspect-ratio: 4/5;
-          max-height: none;
-          margin: 8px;
-        }
+        /* Always the full width of the shell; 16:10 tall, but never taller than
+           62% of the screen. (aspect-ratio + max-height used to shrink the WIDTH
+           instead, leaving the road narrower than the score bar.) */
+        height: min(62vh, calc((100cqw - 20px) / 1.6));
+        min-height: 240px;
       }
       canvas#game {
         width: 100%;
@@ -349,8 +385,8 @@
         touch-action: manipulation;
       }
 
-      /* Phones: the whole game (HUD, road, buttons) fits one screen, no scrolling */
-      @media (max-width: 640px) {
+      /* Phones (portrait, and landscape too): the whole game fits one screen, no scrolling */
+      @media (max-width: 640px), (pointer: coarse) and (max-height: 520px) {
         .wrap {
           padding: 6px 6px 20px;
         }
@@ -388,9 +424,8 @@
         }
         .stage {
           flex: 1 1 auto;
+          height: auto;
           min-height: 0;
-          aspect-ratio: auto;
-          max-height: none;
           margin: 6px;
         }
         .touch-row {
@@ -1005,6 +1040,12 @@
           comboTimer = 0;
         var straddleTime = 0; // how long the player has been riding a lane line
         var COMBO_WINDOW = 3;
+        // Warm-up: the first seconds of a run are slower with sparser traffic,
+        // easing to full difficulty by WARMUP seconds.
+        var WARMUP = 6;
+        function warmth() {
+          return Math.min(1, elapsed / WARMUP);
+        }
         var boostFx = 0;
         var clock = 0;
         var overTimeout = null;
@@ -1073,7 +1114,8 @@
           score = 0;
           distanceM = 0;
           coinsCollected = 0;
-          speedKmh = 62;
+          speed = 300; // was never reset: a restart began at the speed you crashed at
+          speedKmh = 30 + (speed / 880) * 190;
           topSpeedKmh = 0;
           elapsed = 0;
           baseMax = 620;
@@ -1087,8 +1129,8 @@
           comboTimer = 0;
           straddleTime = 0;
           boostFx = 0;
-          spawnTimer = 0.4;
-          coinTimer = 1.0;
+          spawnTimer = 1.8; // a clear stretch of road before the first car
+          coinTimer = 0.8;
           player.x = laneCenter(1);
           player.vx = 0;
           player.steer = 0;
@@ -1283,7 +1325,7 @@
 
           var to = null,
             chance = 0;
-          if (straddleTime > 0.6) {
+          if (straddleTime > 0.6 && elapsed > WARMUP / 2) {
             var left = Math.floor(playerLaneF()); // you're between lanes left and left+1
             if (t.lane === left || t.lane === left + 1) {
               to = left + 0.5;
@@ -1308,6 +1350,8 @@
         }
         function spawnTraffic() {
           var lane = Math.floor(Math.random() * 4);
+          if (elapsed < WARMUP / 2 && lane === Math.round(playerLaneF()))
+            lane = (lane + 1 + Math.floor(Math.random() * 3)) % 4;
           var y = -160;
           if (!laneFreeAt(y, lane)) {
             // try another lane once
@@ -1518,8 +1562,9 @@
 
           var wantBoost = keys["ArrowUp"] || keys["w"] || touch.boost;
           var wantBrake = keys["ArrowDown"] || keys["s"] || touch.brake;
-          var target = 430 + Math.min(200, elapsed * 3);
-          if (wantBoost) target = baseMax;
+          var warm = warmth();
+          var target = (430 + Math.min(200, elapsed * 3)) * (0.72 + 0.28 * warm);
+          if (wantBoost) target = baseMax * (0.75 + 0.25 * warm);
           if (wantBrake) target = 210;
           speed += (target - speed) * Math.min(1, dt * (wantBrake ? 3.2 : 1.1));
           speedKmh = 30 + (speed / 880) * 190; // ~30..220 km/h display
@@ -1583,7 +1628,9 @@
           // Spawning
           spawnTimer -= dt;
           var interval =
-            Math.max(0.42, 1.05 - elapsed * 0.006) / trafficDensity;
+            Math.max(0.42, 1.05 - elapsed * 0.006) /
+            trafficDensity /
+            (0.4 + 0.6 * warm); // ~2.5x sparser at the start of a run
           if (spawnTimer <= 0) {
             spawnTraffic();
             spawnTimer = interval * (0.7 + Math.random() * 0.6);
@@ -2057,6 +2104,10 @@
           initStreaks();
         }
         window.addEventListener("resize", fitCanvas);
+        // Re-fit whenever the stage itself changes size (web fonts loading, phone
+        // toolbars showing/hiding...), not only on window resizes.
+        if (window.ResizeObserver)
+          new ResizeObserver(fitCanvas).observe(document.getElementById("stage"));
         fitCanvas();
         setTimeout(fitCanvas, 60);
         resetGame();
