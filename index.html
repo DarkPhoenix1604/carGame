@@ -292,29 +292,44 @@
         font-family: inherit;
       }
 
-      /* Touch steering */
+      /* Touch controls: left thumb steers, right thumb controls speed */
       .touch-row {
         display: none;
-        gap: 10px;
-        padding: 0 10px 12px;
+        gap: 8px;
+        padding: 0 10px 10px;
+      }
+      .touch-hint {
+        display: none;
       }
       @media (pointer: coarse) {
         .touch-row {
           display: flex;
         }
+        .touch-hint {
+          display: block;
+        }
+        .kbd-hint {
+          display: none;
+        }
+      }
+      .touch-gap {
+        flex: 0 0 4px;
       }
       .touch-btn {
-        flex: 1;
-        height: 60px;
-        border-radius: 14px;
+        flex: 1 1 0;
+        min-width: 0;
+        height: 68px;
+        border-radius: 16px;
         border: 1px solid #3a4047;
         background: #23272c;
         color: #fff;
-        font-size: 22px;
+        font-size: 24px;
         font-weight: 800;
         cursor: pointer;
         user-select: none;
         -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
         touch-action: none;
       }
       .touch-btn:active {
@@ -322,10 +337,86 @@
         border-color: var(--accent);
       }
       .touch-btn.small {
-        flex: 0 0 84px;
         font-size: 13px;
         letter-spacing: 0.06em;
         text-transform: uppercase;
+      }
+      .touch-btn.boost {
+        border-color: #7a3a10;
+        background: #3a2414;
+      }
+      .controls .btn {
+        touch-action: manipulation;
+      }
+
+      /* Phones: the whole game (HUD, road, buttons) fits one screen, no scrolling */
+      @media (max-width: 640px) {
+        .wrap {
+          padding: 6px 6px 20px;
+        }
+        .game-shell {
+          display: flex;
+          flex-direction: column;
+          height: calc(100vh - 12px);
+          height: calc(100dvh - 12px);
+          border-radius: 16px;
+        }
+        .hud {
+          flex-wrap: nowrap;
+          gap: 6px;
+          padding: 6px 6px 0;
+        }
+        .hud-card {
+          flex: 1 1 0;
+          min-width: 0;
+          padding: 6px 8px 5px;
+          border-radius: 10px;
+        }
+        .hud-card small {
+          font-size: 9px;
+          letter-spacing: 0.08em;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .hud-card strong {
+          font-size: 21px;
+          white-space: nowrap;
+        }
+        .hud-card strong span {
+          font-size: 11px;
+        }
+        .stage {
+          flex: 1 1 auto;
+          min-height: 0;
+          aspect-ratio: auto;
+          max-height: none;
+          margin: 6px;
+        }
+        .touch-row {
+          padding: 0 6px 6px;
+        }
+        .controls {
+          flex-wrap: nowrap;
+          gap: 6px;
+          padding: 0 6px 6px;
+        }
+        .controls .btn {
+          min-height: 40px;
+          padding: 0 14px;
+        }
+        .controls .lbl {
+          display: none;
+        }
+        .controls select {
+          height: 40px !important;
+        }
+        .overlay {
+          padding: 14px;
+        }
+        .overlay p {
+          font-size: 14px;
+        }
       }
 
       /* Below game */
@@ -550,12 +641,18 @@
               </button>
               <button class="btn btn-ghost" id="btnHow">How to play</button>
             </div>
-            <p style="font-size: 13.5px; margin-top: 16px; color: #9aa3ad">
+            <p
+              class="kbd-hint"
+              style="font-size: 13.5px; margin-top: 16px; color: #9aa3ad"
+            >
               Keyboard: <span class="kbd">←</span>
               <span class="kbd">→</span> steer &nbsp;•&nbsp;
               <span class="kbd">↑</span> faster &nbsp;•&nbsp;
-              <span class="kbd">↓</span> brake &nbsp;•&nbsp; On phone, use the
-              buttons below the road.
+              <span class="kbd">↓</span> brake
+            </p>
+            <p class="touch-hint">
+              Tap <b>◀ ▶</b> or the road beside your car to change lane. Hold
+              <b>Boost</b> to go faster, <b>Brake</b> to slow down.
             </p>
           </div>
 
@@ -627,24 +724,31 @@
         </div>
 
         <div class="touch-row" aria-label="Touch controls">
-          <button class="touch-btn" id="touchLeft" aria-label="Steer left">
+          <!-- left thumb steers, right thumb controls speed -->
+          <button class="touch-btn" id="touchLeft" aria-label="Change lane left">
             ◀
           </button>
-          <button class="touch-btn small" id="touchBrake">Brake</button>
-          <button class="touch-btn small" id="touchBoost">Boost</button>
-          <button class="touch-btn" id="touchRight" aria-label="Steer right">
+          <button class="touch-btn" id="touchRight" aria-label="Change lane right">
             ▶
           </button>
+          <div class="touch-gap"></div>
+          <button class="touch-btn small" id="touchBrake">Brake</button>
+          <button class="touch-btn small boost" id="touchBoost">Boost</button>
         </div>
 
         <div class="controls">
-          <button class="btn btn-dark" id="btnPause">⏸ Pause</button>
-          <button class="btn btn-dark" id="btnRestart">↻ Restart</button>
+          <button class="btn btn-dark" id="btnPause" aria-label="Pause">
+            ⏸<span class="lbl"> Pause</span>
+          </button>
+          <button class="btn btn-dark" id="btnRestart" aria-label="Restart">
+            ↻<span class="lbl"> Restart</span>
+          </button>
           <button class="btn btn-dark" id="btnSound" aria-pressed="true">
-            🔊 Sound on
+            🔊<span class="lbl"> Sound on</span>
           </button>
           <div class="spacer"></div>
           <label
+            class="traffic-label"
             style="
               display: flex;
               align-items: center;
@@ -730,7 +834,7 @@
               <td>Steer</td>
               <td>
                 <strong>← →</strong> or <strong>A / D</strong> &nbsp;•&nbsp;
-                on touch, drag on the road or use the buttons
+                on touch, tap ◀ ▶ or tap the road beside your car (one lane per tap)
               </td>
             </tr>
             <tr>
@@ -925,7 +1029,15 @@
           return g.x0 + g.laneW * (i + 0.5);
         }
 
-        var player = { x: 0, y: H - 118, w: 52, h: 92, vx: 0, steer: 0 };
+        var player = {
+          x: 0,
+          y: H - 118,
+          w: 52,
+          h: 92,
+          vx: 0,
+          steer: 0,
+          laneTarget: null, // lane the car glides to after a touch tap
+        };
         player.x = laneCenter(1);
 
         var traffic = []; // {x,y,w,h,color,type, speedFactor, passed, nearDone}
@@ -936,7 +1048,7 @@
         var spawnTimer = 0,
           coinTimer = 1.2;
         var keys = {};
-        var touch = { left: false, right: false, brake: false, boost: false };
+        var touch = { brake: false, boost: false };
 
         var CAR_COLORS = [
           "#e8e9eb",
@@ -978,6 +1090,7 @@
           player.x = laneCenter(1);
           player.vx = 0;
           player.steer = 0;
+          player.laneTarget = null;
           updateHUD();
         }
 
@@ -1228,6 +1341,30 @@
           keys[e.key.toLowerCase()] = false;
         });
 
+        // Touch steering is lane-based: each tap moves exactly one lane and the
+        // car glides to the lane centre (see update). Keyboard stays analog.
+        function nudgeLane(dir) {
+          if (state === STATE.MENU) startGame();
+          if (state !== STATE.PLAYING) return;
+          var g = roadGeom();
+          var cur =
+            player.laneTarget !== null
+              ? player.laneTarget
+              : Math.round((player.x - g.x0) / g.laneW - 0.5);
+          player.laneTarget = Math.max(0, Math.min(3, cur + dir));
+        }
+        function bindTap(id, dir) {
+          var el = document.getElementById(id);
+          el.addEventListener("pointerdown", function (e) {
+            e.preventDefault();
+            nudgeLane(dir);
+          });
+        }
+        bindTap("touchLeft", -1);
+        bindTap("touchRight", 1);
+
+        // Brake / boost are held. Pointer events only — also listening to touch
+        // events made every press fire twice.
         function bindHold(id, prop) {
           var el = document.getElementById(id);
           function on(e) {
@@ -1235,51 +1372,34 @@
             touch[prop] = true;
             if (state === STATE.MENU) startGame();
           }
-          function off(e) {
-            e.preventDefault();
+          function off() {
             touch[prop] = false;
           }
           el.addEventListener("pointerdown", on);
           el.addEventListener("pointerup", off);
           el.addEventListener("pointerleave", off);
           el.addEventListener("pointercancel", off);
-          el.addEventListener("touchstart", on, { passive: false });
-          el.addEventListener("touchend", off);
         }
-        bindHold("touchLeft", "left");
-        bindHold("touchRight", "right");
         bindHold("touchBrake", "brake");
         bindHold("touchBoost", "boost");
+        // Stop long-presses from opening the context menu / text callout.
+        document
+          .querySelector(".touch-row")
+          .addEventListener("contextmenu", function (e) {
+            e.preventDefault();
+          });
 
-        // Touch / drag steering on canvas: the car steers toward the pointer
-        // (applied in update, so it respects physics, road edges and pause).
-        var dragTargetX = null;
-        function pointerWorldX(e) {
-          var rect = canvas.getBoundingClientRect();
-          return (e.clientX - rect.left) * (W / rect.width);
-        }
+        // Tapping the road left / right of your car changes lane that way.
         canvas.addEventListener("pointerdown", function (e) {
-          if (state === STATE.MENU) startGame();
           if (state !== STATE.PLAYING) return;
-          try {
-            canvas.setPointerCapture(e.pointerId);
-          } catch (err) {}
-          dragTargetX = pointerWorldX(e);
+          var rect = canvas.getBoundingClientRect();
+          var x = (e.clientX - rect.left) * (W / rect.width);
+          nudgeLane(x < player.x ? -1 : 1);
         });
-        canvas.addEventListener("pointermove", function (e) {
-          if (dragTargetX === null) return;
-          dragTargetX = pointerWorldX(e);
-        });
-        function endDrag() {
-          dragTargetX = null;
-        }
-        canvas.addEventListener("pointerup", endDrag);
-        canvas.addEventListener("pointercancel", endDrag);
         // Releasing keys while the window is unfocused never fires keyup: clear held inputs.
         window.addEventListener("blur", function () {
           keys = {};
-          touch.left = touch.right = touch.brake = touch.boost = false;
-          dragTargetX = null;
+          touch.brake = touch.boost = false;
         });
 
         document
@@ -1315,7 +1435,9 @@
           });
         btnSound.addEventListener("click", function () {
           soundOn = !soundOn;
-          btnSound.textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+          btnSound.innerHTML = soundOn
+            ? '🔊<span class="lbl"> Sound on</span>'
+            : '🔇<span class="lbl"> Sound off</span>';
           btnSound.setAttribute("aria-pressed", soundOn ? "true" : "false");
           if (!soundOn) stopEngine();
           else if (state === STATE.PLAYING) {
@@ -1354,17 +1476,18 @@
 
           // Steering
           var steerInput = 0;
-          if (keys["ArrowLeft"] || keys["a"] || touch.left) steerInput -= 1;
-          if (keys["ArrowRight"] || keys["d"] || touch.right) steerInput += 1;
+          if (keys["ArrowLeft"] || keys["a"]) steerInput -= 1;
+          if (keys["ArrowRight"] || keys["d"]) steerInput += 1;
           var steerSpeed = 460 + speed * 0.25;
-          var targetVx = steerInput * steerSpeed;
-          if (!steerInput && dragTargetX !== null) {
-            targetVx = Math.max(
-              -steerSpeed,
-              Math.min(steerSpeed, (dragTargetX - player.x) * 9)
-            );
+          if (steerInput) player.laneTarget = null; // keyboard takes over
+          if (player.laneTarget !== null) {
+            // Glide straight to the lane centre: fast, then easing in, no overshoot
+            var dx = laneCenter(player.laneTarget) - player.x;
+            player.vx = Math.max(-steerSpeed, Math.min(steerSpeed, dx * 12));
+          } else {
+            player.vx +=
+              (steerInput * steerSpeed - player.vx) * Math.min(1, dt * 10);
           }
-          player.vx += (targetVx - player.vx) * Math.min(1, dt * 10);
           player.x += player.vx * dt;
           player.steer = Math.max(-1, Math.min(1, player.vx / 420));
           var g = roadGeom();
