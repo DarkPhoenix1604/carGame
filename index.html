@@ -501,7 +501,7 @@
             ><strong id="hudDist">0.0 <span>km</span></strong>
           </div>
           <div class="hud-card">
-            <small>Best this session</small><strong id="hudBest">0</strong>
+            <small>Best</small><strong id="hudBest">0</strong>
           </div>
         </div>
 
@@ -702,9 +702,18 @@
             <li>
               <span class="dot">3</span
               ><span
-                ><strong>Near misses (+25).</strong> Pass a car with inches to
-                spare for a bonus and a speed kick. Clip it and the run
+                ><strong>Near misses (+25, combos).</strong> Pass a car with
+                inches to spare for a bonus and a speed kick. Chain them within
+                3 seconds to multiply the bonus up to ×5. Clip one and the run
                 ends.</span
+              >
+            </li>
+            <li>
+              <span class="dot">5</span
+              ><span
+                ><strong>Watch the blinkers.</strong> After the first few
+                seconds, some drivers signal and change lanes. An amber flash
+                means they're coming over.</span
               >
             </li>
             <li>
@@ -721,7 +730,7 @@
               <td>Steer</td>
               <td>
                 <strong>← →</strong> or <strong>A / D</strong> &nbsp;•&nbsp;
-                on-screen buttons on touch
+                on touch, drag on the road or use the buttons
               </td>
             </tr>
             <tr>
@@ -744,9 +753,8 @@
       </div>
 
       <p class="footer-note">
-        Highway Rush is a small original browser game built for this page. Best
-        score is kept for this session only — refresh and it's a fresh
-        leaderboard of one: you.
+        Highway Rush is a small original browser game built for this page. Your
+        best score is saved in this browser, so it's still there next time.
       </p>
     </main>
 
@@ -754,10 +762,10 @@
       (function () {
         var canvas = document.getElementById("game");
         var ctx = canvas.getContext("2d");
+        // Logical height is fixed at 600; logical width follows the stage's
+        // aspect ratio (see fitCanvas) so the scale stays uniform — no stretching.
         var W = 960,
           H = 600;
-        // Handle high-DPI + responsive internal size: keep logical 960x600, canvas CSS scales it.
-        // On portrait phones we keep same logic; drawing adapts via road geometry computed from W/H.
 
         var hudScore = document.getElementById("hudScore");
         var hudSpeed = document.getElementById("hudSpeed");
@@ -821,8 +829,9 @@
             beep(1560, 0.12, "sine", 0.12);
           }, 55);
         }
-        function nearSound() {
-          beep(520, 0.08, "triangle", 0.1, 760);
+        function nearSound(level) {
+          var f = 520 + ((level || 1) - 1) * 90;
+          beep(f, 0.08, "triangle", 0.1, f * 1.45);
         }
         function crashSound() {
           var ac = ensureAudio();
@@ -888,10 +897,26 @@
         var roadOffset = 0;
         var shake = 0;
         var trafficDensity = 1;
+        var combo = 0,
+          comboTimer = 0;
+        var COMBO_WINDOW = 3;
+        var boostFx = 0;
+        var clock = 0;
+        var overTimeout = null;
 
-        // Road geometry: highway centred, 4 lanes
+        var BEST_KEY = "highwayRush.best";
+        try {
+          best = parseInt(localStorage.getItem(BEST_KEY), 10) || 0;
+        } catch (e) {}
+        function saveBest() {
+          try {
+            localStorage.setItem(BEST_KEY, String(best));
+          } catch (e) {}
+        }
+
+        // Road geometry: highway centred, 4 lanes (wider share of the screen on narrow layouts)
         function roadGeom() {
-          var roadW = Math.min(W * 0.62, 560);
+          var roadW = Math.min(560, Math.max(W * 0.62, Math.min(W * 0.9, 440)));
           var x0 = (W - roadW) / 2;
           return { x0: x0, w: roadW, laneW: roadW / 4 };
         }
@@ -906,6 +931,8 @@
         var traffic = []; // {x,y,w,h,color,type, speedFactor, passed, nearDone}
         var coins = []; // {x,y,r,taken}
         var particles = [];
+        var popups = []; // floating score text {x,y,text,color,big,t,life}
+        var streaks = []; // speed lines while boosting
         var spawnTimer = 0,
           coinTimer = 1.2;
         var keys = {};
@@ -942,6 +969,10 @@
           traffic = [];
           coins = [];
           particles = [];
+          popups = [];
+          combo = 0;
+          comboTimer = 0;
+          boostFx = 0;
           spawnTimer = 0.4;
           coinTimer = 1.0;
           player.x = laneCenter(1);
@@ -951,6 +982,7 @@
         }
 
         function startGame() {
+          clearTimeout(overTimeout);
           resetGame();
           state = STATE.PLAYING;
           startOverlay.hidden = true;
@@ -979,7 +1011,12 @@
           shake = reducedMotion ? 0 : 14;
           spawnParticles(player.x, player.y, 26, "#ffb27a");
           spawnParticles(player.x, player.y, 18, "#e8e9eb");
-          if (score > best) best = Math.floor(score);
+          var prevBest = best;
+          var newBest = Math.floor(score) > best;
+          if (newBest) {
+            best = Math.floor(score);
+            saveBest();
+          }
           finalScore.textContent = Math.floor(score).toLocaleString("en-IN");
           finalDist.textContent = (distanceM / 1000).toFixed(2) + " km";
           finalTop.textContent = Math.round(topSpeedKmh) + " km/h";
@@ -990,9 +1027,15 @@
             "The traffic wins this round. Rematch?",
             "Good driving — until it wasn't. Go again.",
           ];
-          overMsg.textContent = msgs[Math.floor(Math.random() * msgs.length)];
-          setTimeout(function () {
-            overOverlay.hidden = false;
+          overMsg.textContent =
+            newBest && prevBest > 0
+              ? "🏆 New personal best! Previous: " +
+                prevBest.toLocaleString("en-IN") +
+                ". Can you top it?"
+              : msgs[Math.floor(Math.random() * msgs.length)];
+          clearTimeout(overTimeout);
+          overTimeout = setTimeout(function () {
+            if (state === STATE.OVER) overOverlay.hidden = false;
           }, 450);
           updateHUD();
         }
@@ -1012,13 +1055,87 @@
           }
         }
 
-        function laneFreeAt(y, lane) {
+        function popup(x, y, text, color, big) {
+          popups.push({
+            x: x,
+            y: y,
+            text: text,
+            color: color,
+            big: !!big,
+            t: 0,
+            life: 0.9,
+          });
+        }
+
+        // Lanes a vehicle occupies: its own, plus the one it is signalling/moving into.
+        function laneSpan(t) {
+          var b = t.targetLane === null ? t.lanePos : t.targetLane;
+          return [Math.min(t.lanePos, b) - 0.45, Math.max(t.lanePos, b) + 0.45];
+        }
+        function inSpan(t, lane) {
+          var s = laneSpan(t);
+          return lane > s[0] && lane < s[1];
+        }
+        function sharesLane(a, b) {
+          var A = laneSpan(a),
+            B = laneSpan(b);
+          return A[0] < B[1] && B[0] < A[1];
+        }
+        function laneFreeAt(y, lane, ignore, margin) {
           for (var i = 0; i < traffic.length; i++) {
             var t = traffic[i];
-            if (Math.abs(t.lane - lane) < 0.1 && Math.abs(t.y - y) < 190)
+            if (t === ignore) continue;
+            if (inSpan(t, lane) && Math.abs(t.y - y) < (margin || 190))
               return false;
           }
           return true;
+        }
+
+        // Traffic follows the car ahead in its lane instead of driving through it.
+        function keepDistance(t, dt) {
+          var lead = null,
+            gap = Infinity;
+          for (var j = 0; j < traffic.length; j++) {
+            var o = traffic[j];
+            if (o === t || o.y >= t.y || !sharesLane(o, t)) continue;
+            var gp = t.y - t.h / 2 - (o.y + o.h / 2);
+            if (gp < gap) {
+              gap = gp;
+              lead = o;
+            }
+          }
+          if (!lead || gap > 90) return;
+          if (t.sf > lead.sf) t.sf += (lead.sf - t.sf) * Math.min(1, dt * 5);
+          if (gap < 14) t.y = lead.y + (lead.h + t.h) / 2 + 14;
+        }
+
+        // Some traffic signals, then changes lane — only with enough warning for the player.
+        function updateLaneChange(t, dt) {
+          if (t.blink > 0) {
+            t.blink -= dt;
+            return;
+          }
+          if (t.targetLane !== null) {
+            var dir = t.targetLane > t.lanePos ? 1 : -1;
+            t.lanePos += dir * 2.2 * dt;
+            if ((t.targetLane - t.lanePos) * dir <= 0) {
+              t.lanePos = t.lane = t.targetLane;
+              t.targetLane = null;
+            }
+            return;
+          }
+          if (!t.wantsChange || t.y < -20) return;
+          var drift = speed * (1 - t.sf) + 30;
+          if ((player.y - t.y) / drift < 1.3) {
+            t.wantsChange = false; // too close to the player now: it would be unfair
+            return;
+          }
+          var to = t.lane + (Math.random() < 0.5 ? -1 : 1);
+          if (to < 0 || to > 3) to = 2 * t.lane - to;
+          if (!laneFreeAt(t.y, to, t, (t.h + 132) / 2 + 150)) return; // retry next frame
+          t.targetLane = to;
+          t.blink = 0.75;
+          t.wantsChange = false;
         }
         function spawnTraffic() {
           var lane = Math.floor(Math.random() * 4);
@@ -1035,8 +1152,14 @@
           }
           if (nearCount >= 3) return;
           var type = TYPES[Math.floor(Math.random() * TYPES.length)];
+          var changeChance =
+            elapsed < 10 ? 0 : Math.min(0.35, 0.12 + elapsed / 400);
           traffic.push({
             lane: lane,
+            lanePos: lane,
+            targetLane: null,
+            blink: 0,
+            wantsChange: Math.random() < changeChance,
             x: laneCenter(lane),
             y: y,
             w: type.w,
@@ -1053,6 +1176,7 @@
           var n = 3 + Math.floor(Math.random() * 3);
           for (var i = 0; i < n; i++)
             coins.push({
+              lane: lane,
               x: laneCenter(lane),
               y: -60 - i * 56,
               r: 13,
@@ -1074,7 +1198,9 @@
           hudSpeed.innerHTML = Math.round(speedKmh) + " <span>km/h</span>";
           hudDist.innerHTML =
             (distanceM / 1000).toFixed(1) + " <span>km</span>";
-          hudBest.textContent = Math.floor(best).toLocaleString("en-IN");
+          hudBest.textContent = Math.floor(Math.max(best, score)).toLocaleString(
+            "en-IN"
+          );
         }
 
         // --- Input ---
@@ -1125,25 +1251,35 @@
         bindHold("touchBrake", "brake");
         bindHold("touchBoost", "boost");
 
-        // Swipe / drag steering on canvas
-        var dragX = null;
+        // Touch / drag steering on canvas: the car steers toward the pointer
+        // (applied in update, so it respects physics, road edges and pause).
+        var dragTargetX = null;
+        function pointerWorldX(e) {
+          var rect = canvas.getBoundingClientRect();
+          return (e.clientX - rect.left) * (W / rect.width);
+        }
         canvas.addEventListener("pointerdown", function (e) {
-          dragX = e.clientX;
           if (state === STATE.MENU) startGame();
+          if (state !== STATE.PLAYING) return;
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch (err) {}
+          dragTargetX = pointerWorldX(e);
         });
         canvas.addEventListener("pointermove", function (e) {
-          if (dragX === null) return;
-          var rect = canvas.getBoundingClientRect();
-          var scaleX = W / rect.width;
-          var targetX = (e.clientX - rect.left) * scaleX;
-          // steer toward pointer x (clamped to road)
-          player.x += (targetX - player.x) * 0.35;
+          if (dragTargetX === null) return;
+          dragTargetX = pointerWorldX(e);
         });
-        canvas.addEventListener("pointerup", function () {
-          dragX = null;
-        });
-        canvas.addEventListener("pointercancel", function () {
-          dragX = null;
+        function endDrag() {
+          dragTargetX = null;
+        }
+        canvas.addEventListener("pointerup", endDrag);
+        canvas.addEventListener("pointercancel", endDrag);
+        // Releasing keys while the window is unfocused never fires keyup: clear held inputs.
+        window.addEventListener("blur", function () {
+          keys = {};
+          touch.left = touch.right = touch.brake = touch.boost = false;
+          dragTargetX = null;
         });
 
         document
@@ -1189,6 +1325,7 @@
         });
         selTraffic.addEventListener("change", function () {
           trafficDensity = parseFloat(selTraffic.value) || 1;
+          selTraffic.blur(); // so arrow keys steer instead of changing the select
         });
         document.addEventListener("visibilitychange", function () {
           if (document.hidden && state === STATE.PLAYING) pauseGame();
@@ -1220,8 +1357,14 @@
           if (keys["ArrowLeft"] || keys["a"] || touch.left) steerInput -= 1;
           if (keys["ArrowRight"] || keys["d"] || touch.right) steerInput += 1;
           var steerSpeed = 460 + speed * 0.25;
-          player.vx +=
-            (steerInput * steerSpeed - player.vx) * Math.min(1, dt * 10);
+          var targetVx = steerInput * steerSpeed;
+          if (!steerInput && dragTargetX !== null) {
+            targetVx = Math.max(
+              -steerSpeed,
+              Math.min(steerSpeed, (dragTargetX - player.x) * 9)
+            );
+          }
+          player.vx += (targetVx - player.vx) * Math.min(1, dt * 10);
           player.x += player.vx * dt;
           player.steer = Math.max(-1, Math.min(1, player.vx / 420));
           var g = roadGeom();
@@ -1234,6 +1377,24 @@
           if (player.x > maxX) {
             player.x = maxX;
             player.vx = 0;
+          }
+
+          // Boost speed lines
+          var boosting = wantBoost && !wantBrake && speedKmh > 140 ? 1 : 0;
+          boostFx += (boosting - boostFx) * Math.min(1, dt * 4);
+          for (var s = 0; s < streaks.length; s++) {
+            var st = streaks[s];
+            st.y += speed * 2.4 * dt;
+            if (st.y - st.len > H) {
+              st.y = -Math.random() * H * 0.4;
+              st.x = Math.random() * W;
+            }
+          }
+
+          // Near-miss combo window
+          if (comboTimer > 0) {
+            comboTimer -= dt;
+            if (comboTimer <= 0) combo = 0;
           }
 
           // Spawning
@@ -1252,9 +1413,12 @@
 
           // Traffic movement: they move down relative to player (player faster)
           var i, t;
+          for (i = 0; i < traffic.length; i++) updateLaneChange(traffic[i], dt);
+          for (i = 0; i < traffic.length; i++) keepDistance(traffic[i], dt);
           for (i = traffic.length - 1; i >= 0; i--) {
             t = traffic[i];
             t.y += (speed - speed * t.sf) * dt + 30 * dt;
+            t.x = laneCenter(t.lanePos);
             // near miss / passed
             if (!t.passed && t.y > player.y + player.h / 2 + t.h / 2) {
               t.passed = true;
@@ -1263,8 +1427,21 @@
               var overlapX = (t.w + player.w) / 2;
               if (!t.nearDone && dx < overlapX + 26) {
                 t.nearDone = true;
-                score += 25;
-                nearSound();
+                combo = comboTimer > 0 ? Math.min(combo + 1, 5) : 1;
+                comboTimer = COMBO_WINDOW;
+                var bonus = 25 * combo;
+                score += bonus;
+                speed += 40; // the "speed kick"
+                nearSound(combo);
+                popup(
+                  player.x,
+                  player.y - player.h / 2 - 18,
+                  (combo > 1 ? "NEAR MISS ×" + combo : "NEAR MISS") +
+                    "  +" +
+                    bonus,
+                  combo > 1 ? "#ff9a3d" : "#ffd34d",
+                  combo > 1
+                );
                 spawnParticles(
                   player.x + (t.x > player.x ? -player.w / 2 : player.w / 2),
                   player.y - 10,
@@ -1300,9 +1477,15 @@
               score += 50;
               coinSound();
               spawnParticles(c.x, c.y, 8, "#ffd34d");
+              popup(c.x, c.y - 20, "+50", "#ffe27a", false);
             }
           }
-          // Particles
+          updateHUD();
+        }
+
+        // Effects keep animating after a crash (but not while paused).
+        function updateFx(dt) {
+          var i;
           for (i = particles.length - 1; i >= 0; i--) {
             var p = particles[i];
             p.t += dt;
@@ -1311,8 +1494,13 @@
             p.vy += 300 * dt;
             if (p.t > p.life) particles.splice(i, 1);
           }
+          for (i = popups.length - 1; i >= 0; i--) {
+            var q = popups[i];
+            q.t += dt;
+            q.y -= 55 * dt;
+            if (q.t > q.life) popups.splice(i, 1);
+          }
           if (shake > 0) shake = Math.max(0, shake - dt * 30);
-          updateHUD();
         }
 
         // --- Drawing ---
@@ -1497,6 +1685,17 @@
             for (yy = -64 + (roadOffset % 64); yy < H; yy += 64)
               ctx.fillRect(lx, yy, 6, 34);
           }
+          // speed lines while boosting
+          if (boostFx > 0.02 && !reducedMotion) {
+            ctx.strokeStyle = "rgba(255,255,255," + 0.22 * boostFx + ")";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (var s = 0; s < streaks.length; s++) {
+              ctx.moveTo(streaks[s].x, streaks[s].y - streaks[s].len);
+              ctx.lineTo(streaks[s].x, streaks[s].y);
+            }
+            ctx.stroke();
+          }
           // coins
           for (var i = 0; i < coins.length; i++) {
             var c = coins[i];
@@ -1528,6 +1727,21 @@
             if (t.type === "truck") drawTruck(t);
             else if (t.type === "van") drawVan(t);
             else drawCar(t.x, t.y, t.w, t.h, t.color, false, 0);
+            // turn signal
+            if (t.targetLane !== null && Math.floor(clock * 6) % 2 === 0) {
+              var bx = t.x + (t.targetLane > t.lane ? 1 : -1) * (t.w / 2 - 3);
+              var by = [t.y - t.h / 2 + 7, t.y + t.h / 2 - 7];
+              for (var b = 0; b < 2; b++) {
+                ctx.fillStyle = "rgba(255,176,0,.35)";
+                ctx.beginPath();
+                ctx.arc(bx, by[b], 11, 0, 6.29);
+                ctx.fill();
+                ctx.fillStyle = "#ffb000";
+                ctx.beginPath();
+                ctx.arc(bx, by[b], 5, 0, 6.29);
+                ctx.fill();
+              }
+            }
           }
           // player headlight glow
           var glow = ctx.createRadialGradient(
@@ -1551,7 +1765,6 @@
             true,
             player.steer
           );
-          // exhaust particles when boosting
           // particles
           for (i = 0; i < particles.length; i++) {
             var p = particles[i];
@@ -1562,6 +1775,38 @@
             ctx.fill();
           }
           ctx.globalAlpha = 1;
+          // floating score popups
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineJoin = "round";
+          for (i = 0; i < popups.length; i++) {
+            var q = popups[i];
+            ctx.globalAlpha = Math.max(0, 1 - Math.pow(q.t / q.life, 2));
+            ctx.font =
+              "800 " + (q.big ? 30 : 22) + 'px "Barlow Condensed", sans-serif';
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = "rgba(0,0,0,.6)";
+            ctx.strokeText(q.text, q.x, q.y);
+            ctx.fillStyle = q.color;
+            ctx.fillText(q.text, q.x, q.y);
+          }
+          ctx.globalAlpha = 1;
+          // combo badge
+          if (state === STATE.PLAYING && combo > 1) {
+            var cx = g.x0 + 22,
+              cy = 18;
+            ctx.fillStyle = "rgba(10,12,14,.75)";
+            roundRect(cx, cy, 116, 44, 10);
+            ctx.fill();
+            ctx.fillStyle = "#ff9a3d";
+            ctx.textAlign = "left";
+            ctx.font = '800 24px "Barlow Condensed", sans-serif';
+            ctx.fillText("COMBO ×" + combo, cx + 12, cy + 19);
+            ctx.fillStyle = "rgba(255,255,255,.15)";
+            ctx.fillRect(cx + 12, cy + 34, 92, 4);
+            ctx.fillStyle = "#ff9a3d";
+            ctx.fillRect(cx + 12, cy + 34, 92 * (comboTimer / COMBO_WINDOW), 4);
+          }
           // speed vignette at high speed
           if (state === STATE.PLAYING && speedKmh > 165) {
             var v = ctx.createRadialGradient(
@@ -1585,23 +1830,46 @@
         function frame(now) {
           var dt = Math.min(0.033, (now - last) / 1000);
           last = now;
+          clock += dt;
           // idle road scroll on menu for life
           if (state === STATE.MENU) {
             roadOffset = (roadOffset + 140 * dt) % 64;
           }
           update(dt);
+          if (state !== STATE.PAUSED) updateFx(dt);
           draw();
           requestAnimationFrame(frame);
         }
-        // Resize canvas backing store to stage size for crispness on phones (keep logical coords via scale)
+        function initStreaks() {
+          streaks = [];
+          for (var i = 0; i < 16; i++)
+            streaks.push({
+              x: Math.random() * W,
+              y: Math.random() * H,
+              len: 40 + Math.random() * 80,
+            });
+        }
+        // Size the backing store to the stage (crisp on high-DPI) and derive the
+        // logical width from its aspect ratio so x and y share one scale.
         function fitCanvas() {
           var stage = document.getElementById("stage");
           var r = stage.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          var g0 = roadGeom();
+          var rel = (player.x - g0.x0) / g0.w;
           var dpr = Math.min(2, window.devicePixelRatio || 1);
-          // Keep logical W/H fixed; backing store proportional to displayed size
+          W = Math.round((H * r.width) / r.height);
           canvas.width = Math.round(r.width * dpr);
           canvas.height = Math.round(r.height * dpr);
-          ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+          var sc = canvas.height / H;
+          ctx.setTransform(sc, 0, 0, sc, 0, 0);
+          // Keep everything in its lane after the road geometry changes
+          var g1 = roadGeom();
+          player.x = g1.x0 + rel * g1.w;
+          for (var i = 0; i < traffic.length; i++)
+            traffic[i].x = laneCenter(traffic[i].lanePos);
+          for (i = 0; i < coins.length; i++) coins[i].x = laneCenter(coins[i].lane);
+          initStreaks();
         }
         window.addEventListener("resize", fitCanvas);
         fitCanvas();
